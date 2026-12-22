@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type SyntheticEvent } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -93,6 +93,20 @@ function HelpPage() {
   const [values, setValues] = useState<ContactValues>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof ContactValues, string>>>({});
   const set = (patch: Partial<ContactValues>) => setValues((prev) => ({ ...prev, ...patch }));
+  const formStarted = useRef(false);
+
+  // Counts the first focus or input in any contact field, so visitors who tab in or use autofill
+  // are counted too, not only those who send a message.
+  const markStarted = (event: SyntheticEvent<HTMLFormElement>) => {
+    if (formStarted.current) return;
+    const field = event.target instanceof HTMLElement ? event.target.id : "";
+    if (!field.startsWith("contact-")) return;
+    formStarted.current = true;
+    trackEvent("Travel desk form started", {
+      field: field.replace("contact-", ""),
+      interaction: event.type === "focus" ? "focus" : "input",
+    });
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -113,6 +127,7 @@ function HelpPage() {
       message_length: parsed.data.message.length,
     });
     setValues(EMPTY);
+    formStarted.current = false;
     toast.success("Message sent", {
       description: "The travel desk usually replies within one working day.",
     });
@@ -171,6 +186,8 @@ function HelpPage() {
             <form
               className="mt-6 space-y-4"
               onSubmit={submit}
+              onFocus={markStarted}
+              onInput={markStarted}
               noValidate
               data-testid="contact-form"
             >
