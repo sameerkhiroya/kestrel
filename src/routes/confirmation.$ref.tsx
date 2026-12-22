@@ -6,6 +6,7 @@ import { EmptyState, PolicyBadge } from "@/components/common";
 import { StatusBadge } from "@/components/booking/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { trackEvent } from "@/lib/analytics";
 import { bookingToIcs, describeBooking, downloadBlob } from "@/lib/bookings";
 import { formatDate } from "@/lib/dates";
 import { moneyPrecise, plural } from "@/lib/format";
@@ -74,12 +75,23 @@ function ConfirmationPage() {
     }
   };
 
+  const trackShared = (method: "share_sheet" | "copy_link") =>
+    trackEvent("Booking shared", {
+      share_method: method,
+      booking_status: booking.status,
+      in_policy: booking.inPolicy,
+      hotel_id: booking.hotelId,
+      city: hotel?.city ?? "unknown",
+      nights,
+    });
+
   const share = async () => {
     const url = window.location.href;
     const text = `Stay at ${hotel?.name ?? "hotel"}, ${formatDate(booking.checkIn)} to ${formatDate(booking.checkOut)}. Reference ${booking.ref}.`;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title: "Kestrel Stays booking", text, url });
+        trackShared("share_sheet");
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -87,6 +99,7 @@ function ConfirmationPage() {
     }
     try {
       await navigator.clipboard.writeText(`${text} ${url}`);
+      trackShared("copy_link");
       toast.success("Booking link copied", { description: "Paste it into a message to share." });
     } catch {
       toast.error("Couldn't share from this browser.");

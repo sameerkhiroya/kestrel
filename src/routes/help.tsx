@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { trackEvent } from "@/lib/analytics";
 
 export const Route = createFileRoute("/help")({
   head: () => ({
@@ -106,6 +107,11 @@ function HelpPage() {
       return;
     }
     setErrors({});
+    // The form passed validation and the message went to the travel desk.
+    trackEvent("Travel desk message sent", {
+      topic: parsed.data.topic,
+      message_length: parsed.data.message.length,
+    });
     setValues(EMPTY);
     toast.success("Message sent", {
       description: "The travel desk usually replies within one working day.",

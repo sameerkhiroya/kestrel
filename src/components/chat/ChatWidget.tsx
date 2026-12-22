@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { LogoMark } from "@/components/site/Logo";
 import { Button } from "@/components/ui/button";
+import { trackEvent } from "@/lib/analytics";
 import { SUGGESTED_QUESTIONS, type ChatRequest, type ChatStreamEvent } from "@/lib/kes";
 import { kesEndpoint } from "@/lib/hosting";
 import { getAppState } from "@/lib/store";
@@ -128,12 +129,14 @@ export function ChatWidget() {
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages, status, error, open]);
 
-  const run = async (history: ChatMessage[]) => {
+  const run = async (history: ChatMessage[], isRetry: boolean) => {
     setError(null);
     setStatus("waiting");
     const replyId = nextId.current++;
+    let replyLength = 0;
     try {
       await streamReply(buildRequest(history, pathname), (text) => {
+        replyLength += text.length;
         setStatus("streaming");
         setMessages((prev) => {
           const existing = prev.find((m) => m.id === replyId);
@@ -141,6 +144,14 @@ export function ChatWidget() {
             ? prev.map((m) => (m.id === replyId ? { ...m, content: m.content + text } : m))
             : [...prev, { id: replyId, role: "assistant", content: text }];
         });
+      });
+      // The reply stream finished, so the question was answered.
+      trackEvent("Kes reply received", {
+        reply_length: replyLength,
+        question_count: history.filter((m) => m.role === "user").length,
+        is_retry: isRetry,
+        has_hotel_context: Boolean(hotelIdFromPath(pathname)),
+        page_path: pathname,
       });
     } catch (caught) {
       setError(
@@ -157,7 +168,7 @@ export function ChatWidget() {
     const history: ChatMessage[] = [...messages, { id: nextId.current++, role: "user", content }];
     setMessages(history);
     setInput("");
-    void run(history);
+    void run(history, false);
   };
 
   const retry = () => {
@@ -166,7 +177,7 @@ export function ChatWidget() {
     const last = messages[messages.length - 1];
     const history = last?.role === "assistant" && !last.greeting ? messages.slice(0, -1) : messages;
     setMessages(history);
-    void run(history);
+    void run(history, true);
   };
 
   const rate = (id: number, feedback: "up" | "down") => {

@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { trackEvent } from "@/lib/analytics";
 import { CHAINS, CITIES } from "@/lib/data/hotels";
 import type { CityTier, Policy } from "@/lib/data/types";
 import { DEFAULT_POLICY } from "@/lib/policy";
@@ -107,6 +108,19 @@ function PolicyPage() {
         onSubmit={(event) => {
           event.preventDefault();
           setPolicy(draft);
+          trackEvent("Travel policy saved", {
+            rate_cap_tier_1: draft.rateCaps[1],
+            rate_cap_tier_2: draft.rateCaps[2],
+            rate_cap_tier_3: draft.rateCaps[3],
+            preferred_chain_count: draft.preferredChains.length,
+            min_advance_days: draft.minAdvanceDays,
+            max_nights: draft.maxNights,
+            require_approval: draft.requireApproval,
+            enforce_advance_booking: draft.enforceAdvanceBooking,
+            allow_five_star: draft.allowFiveStar,
+            require_preferred_chain: draft.requirePreferredChain,
+            require_free_cancellation: draft.requireFreeCancellation,
+          });
           toast.success("Travel policy saved", {
             description: "Badges across search and booking now use the new rules.",
           });
