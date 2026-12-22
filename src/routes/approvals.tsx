@@ -8,8 +8,10 @@ import { BookingCard, BookingListSkeleton } from "@/components/booking/BookingCa
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { trackEvent } from "@/lib/analytics";
 import { describeBooking } from "@/lib/bookings";
 import type { Booking } from "@/lib/data/types";
+import { nightsBetween } from "@/lib/dates";
 import { plural } from "@/lib/format";
 import { updateBooking, useAppState } from "@/lib/store";
 
@@ -43,6 +45,15 @@ function ApprovalItem({ booking }: { booking: Booking }) {
     updateBooking(booking.ref, {
       status: approved ? "confirmed" : "declined",
       ...(trimmed ? { decisionComment: trimmed } : {}),
+    });
+    trackEvent(approved ? "Booking request approved" : "Booking request declined", {
+      has_comment: Boolean(trimmed),
+      hotel_id: booking.hotelId,
+      nights: nightsBetween(booking.checkIn, booking.checkOut),
+      total: booking.total,
+      policy_reason_count: booking.policyReasons.length,
+      has_justification: Boolean(booking.justification),
+      department: traveler?.department ?? "unknown",
     });
     const name = traveler?.name ?? "the traveler";
     if (approved)

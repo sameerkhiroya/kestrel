@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { trackEvent } from "@/lib/analytics";
 import { bookingTab, describeBooking, type BookingTab } from "@/lib/bookings";
 import type { Booking } from "@/lib/data/types";
 import { addDays, formatDate, nightsBetween, todayISO } from "@/lib/dates";
@@ -118,6 +119,16 @@ function ModifyDialog({ booking, onClose }: { booking: Booking; onClose: () => v
             data-testid="modify-save"
             onClick={() => {
               updateBooking(booking.ref, { checkIn, checkOut, ...price });
+              trackEvent("Booking dates changed", {
+                hotel_id: booking.hotelId,
+                booking_status: booking.status,
+                nights_before: nightsBetween(booking.checkIn, booking.checkOut),
+                nights_after: nights,
+                total_before: booking.total,
+                total_after: price.total,
+                check_in_changed: checkIn !== booking.checkIn,
+                check_out_changed: checkOut !== booking.checkOut,
+              });
               toast.success("Dates updated", {
                 description: `${formatDate(checkIn)} to ${formatDate(checkOut)}`,
               });
@@ -154,6 +165,14 @@ function CancelDialog({ booking, onClose }: { booking: Booking; onClose: () => v
             data-testid="cancel-confirm"
             onClick={() => {
               updateBooking(booking.ref, { status: "cancelled" });
+              trackEvent("Booking cancelled", {
+                hotel_id: booking.hotelId,
+                previous_status: booking.status,
+                in_policy: booking.inPolicy,
+                free_cancellation: room?.freeCancellation ?? false,
+                nights: nightsBetween(booking.checkIn, booking.checkOut),
+                total: booking.total,
+              });
               toast.success("Booking cancelled", { description: `Reference ${booking.ref}` });
               onClose();
             }}

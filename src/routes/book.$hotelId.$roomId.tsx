@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { trackEvent } from "@/lib/analytics";
 import { makeRef } from "@/lib/data/bookings";
 import { cancellationText, getHotel } from "@/lib/data/hotels";
 import {
@@ -195,6 +196,22 @@ function BookPage() {
       ...(verdict.inPolicy ? {} : { justification: draft.justification.trim() }),
     };
     addBooking(booking);
+    // Booking confirmed: in policy or approval not required. Sent for approval: out of policy.
+    trackEvent(needsApproval ? "Booking sent for approval" : "Booking confirmed", {
+      hotel_id: hotel.id,
+      room_id: room.id,
+      city: hotel.city,
+      hotel_stars: hotel.stars,
+      nights: stay.nights,
+      rooms: stay.rooms,
+      guests: stay.guests,
+      total: booking.total,
+      in_policy: booking.inPolicy,
+      policy_reason_count: booking.policyReasons.length,
+      payment: booking.payment,
+      purpose: booking.purpose,
+      department: traveler?.department ?? "unknown",
+    });
     toast.success(needsApproval ? "Sent for approval" : "Booking confirmed", {
       description: `Reference ${booking.ref}`,
     });

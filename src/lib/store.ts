@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { trackEvent } from "./analytics";
 import { seedBookings } from "./data/bookings";
 import type { Booking, Policy } from "./data/types";
 import { todayISO } from "./dates";
@@ -85,6 +86,7 @@ export function setPolicy(policy: Policy) {
 }
 
 export function resetDemoData() {
+  const previous = getSnapshot();
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -92,4 +94,10 @@ export function resetDemoData() {
   }
   state = seedState();
   listeners.forEach((listener) => listener());
+  // The stored demo state was cleared and reseeded.
+  trackEvent("Demo data reset", {
+    bookings_before: previous.bookings.length,
+    bookings_after: state.bookings.length,
+    policy_was_custom: JSON.stringify(previous.policy) !== JSON.stringify(DEFAULT_POLICY),
+  });
 }
