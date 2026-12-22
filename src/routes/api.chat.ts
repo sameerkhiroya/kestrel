@@ -1,7 +1,7 @@
 import { GatewayError, streamResponse } from "@lovable.dev/ai-gateway";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { allowedChatOrigin, chatRequestSchema, type ChatStreamEvent } from "@/lib/kes";
+import { KES_MODEL, allowedChatOrigin, chatRequestSchema, type ChatStreamEvent } from "@/lib/kes";
 import { buildKesInstructions } from "@/lib/kes.server";
 
 function friendlyError(error: unknown): { status: number; message: string } {
@@ -106,7 +106,7 @@ export const Route = createFileRoute("/api/chat")({
 
 function streamKes(data: ReturnType<typeof chatRequestSchema.parse>) {
   return streamResponse({
-    model: "openai/gpt-6.1-sol",
+    model: KES_MODEL,
     instructions: buildKesInstructions(data),
     input: data.messages.map((message) => ({ role: message.role, content: message.content })),
   });

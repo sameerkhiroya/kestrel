@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { LogoMark } from "@/components/site/Logo";
 import { Button } from "@/components/ui/button";
 import { trackEvent } from "@/lib/analytics";
-import { SUGGESTED_QUESTIONS, type ChatRequest, type ChatStreamEvent } from "@/lib/kes";
+import { KES_MODEL, SUGGESTED_QUESTIONS, type ChatRequest, type ChatStreamEvent } from "@/lib/kes";
 import { kesEndpoint } from "@/lib/hosting";
+import { newTrackingId, trackKes } from "@/lib/pendo";
 import { getAppState } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,8 @@ interface ChatMessage {
   id: number;
   role: "user" | "assistant";
   content: string;
+  /** Unique id sent to Pendo Track Agent, so reactions point at the right message. */
+  trackingId?: string;
   /** The greeting is shown but never sent to the model or rated. */
   greeting?: boolean;
   feedback?: "up" | "down";
@@ -115,6 +118,7 @@ export function ChatWidget() {
   const [status, setStatus] = useState<"idle" | "waiting" | "streaming">("idle");
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(1);
+  const conversationId = useRef(newTrackingId("conversation"));
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -134,15 +138,21 @@ export function ChatWidget() {
     setStatus("waiting");
     const replyId = nextId.current++;
     let replyLength = 0;
+    const replyTrackingId = newTrackingId("agent_response");
+    let reply = "";
     try {
       await streamReply(buildRequest(history, pathname), (text) => {
         replyLength += text.length;
+        reply += text;
         setStatus("streaming");
         setMessages((prev) => {
           const existing = prev.find((m) => m.id === replyId);
           return existing
             ? prev.map((m) => (m.id === replyId ? { ...m, content: m.content + text } : m))
-            : [...prev, { id: replyId, role: "assistant", content: text }];
+            : [
+                ...prev,
+                { id: replyId, trackingId: replyTrackingId, role: "assistant", content: text },
+              ];
         });
       });
       // The reply stream finished, so the question was answered.
@@ -153,6 +163,15 @@ export function ChatWidget() {
         has_hotel_context: Boolean(hotelIdFromPath(pathname)),
         page_path: pathname,
       });
+      if (reply) {
+        trackKes("agent_response", {
+          conversationId: conversationId.current,
+          messageId: replyTrackingId,
+          content: reply,
+          modelUsed: KES_MODEL,
+          toolsUsed: [],
+        });
+      }
     } catch (caught) {
       setError(
         caught instanceof TypeError || !(caught instanceof Error) ? GENERIC_ERROR : caught.message,
@@ -162,11 +181,22 @@ export function ChatWidget() {
     }
   };
 
-  const send = (text: string) => {
+  const send = (text: string, suggested = false) => {
     const content = text.trim();
     if (!content || busy) return;
-    const history: ChatMessage[] = [...messages, { id: nextId.current++, role: "user", content }];
+    const trackingId = newTrackingId("prompt");
+    const history: ChatMessage[] = [
+      ...messages,
+      { id: nextId.current++, trackingId, role: "user", content },
+    ];
     setMessages(history);
+    trackKes("prompt", {
+      conversationId: conversationId.current,
+      messageId: trackingId,
+      content,
+      suggestedPrompt: suggested,
+      fileUploaded: false,
+    });
     setInput("");
     void run(history, false);
   };
@@ -176,11 +206,29 @@ export function ChatWidget() {
     // Drop a partial reply so the retried answer starts clean.
     const last = messages[messages.length - 1];
     const history = last?.role === "assistant" && !last.greeting ? messages.slice(0, -1) : messages;
+    // Point the retry at the dropped partial reply, or at the prompt that got no reply.
+    const retried = last && !last.greeting ? last : undefined;
+    if (retried?.trackingId) {
+      trackKes("user_reaction", {
+        conversationId: conversationId.current,
+        messageId: retried.trackingId,
+        content: "retry",
+      });
+    }
     setMessages(history);
     void run(history, true);
   };
 
   const rate = (id: number, feedback: "up" | "down") => {
+    const rated = messages.find((m) => m.id === id);
+    // Clicking the thumb that's already active changes nothing, so it isn't tracked again.
+    if (rated?.trackingId && rated.feedback !== feedback) {
+      trackKes("user_reaction", {
+        conversationId: conversationId.current,
+        messageId: rated.trackingId,
+        content: feedback === "up" ? "positive" : "negative",
+      });
+    }
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, feedback } : m)));
     toast.success(
       feedback === "up" ? "Thanks for the feedback" : "Thanks, we'll use this to improve Kes",
@@ -340,7 +388,7 @@ export function ChatWidget() {
                   key={question}
                   type="button"
                   disabled={busy}
-                  onClick={() => send(question)}
+                  onClick={() => send(question, true)}
                   data-testid={`support-chat-chip-${index}`}
                   className="cursor-pointer rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary hover:bg-accent disabled:opacity-50"
                 >
