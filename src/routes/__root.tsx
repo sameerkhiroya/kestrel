@@ -18,6 +18,24 @@ import { Toaster } from "@/components/ui/sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
+// Novus by Pendo install snippet. It loads the agent from the CDN and queues calls until it is ready.
+const PENDO_INSTALL_SNIPPET = `
+(function(apiKey){
+    (function(p,e,n,d,o){var v,w,x,y,z;o=p[d]=p[d]||{};o._q=o._q||[];
+    v=['initialize','identify','updateOptions','pageLoad','track', 'trackAgent'];for(w=0,x=v.length;w<x;++w)(function(m){
+    o[m]=o[m]||function(){o._q[m===v[0]?'unshift':'push']([m].concat([].slice.call(arguments,0)));};})(v[w]);
+    y=e.createElement(n);y.async=!0;y.src='https://cdn.pendo.io/agent/static/'+apiKey+'/pendo.js';
+    z=e.getElementsByTagName(n)[0];z.parentNode.insertBefore(y,z);})(window,document,'script','pendo');
+})('20e29533-ea1f-460d-88ab-ed68dee8c389');
+`;
+
+// Boot Novus once per page load, before the app renders. Visitors are anonymous: the empty id
+// lets the agent reuse a stored visitor or create a new one. window.pendo is absent during
+// server rendering and in tests, where this is skipped.
+if (typeof window !== "undefined") {
+  window.pendo?.initialize({ visitor: { id: "" } });
+}
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center bg-background px-4">
@@ -125,6 +143,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: PENDO_INSTALL_SNIPPET }} />
         <HeadContent />
       </head>
       <body>
