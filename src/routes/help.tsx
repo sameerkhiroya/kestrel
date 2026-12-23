@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -93,6 +93,17 @@ function HelpPage() {
   const [values, setValues] = useState<ContactValues>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof ContactValues, string>>>({});
   const set = (patch: Partial<ContactValues>) => setValues((prev) => ({ ...prev, ...patch }));
+  const location = useLocation();
+  const contactRef = useRef<HTMLElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // Links to the contact anchor (such as Talk to a human in the Kes chat) land with the form in
+  // view and the cursor in the Name field. The navigation key re-runs this on repeat visits.
+  useEffect(() => {
+    if (location.hash !== "contact") return;
+    contactRef.current?.scrollIntoView({ block: "start" });
+    nameRef.current?.focus({ preventScroll: true });
+  }, [location.hash, location.state.__TSR_key]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -160,7 +171,12 @@ function HelpPage() {
           </Accordion>
         </Section>
 
-        <section id="contact" className="scroll-mt-24" aria-labelledby="contact-title">
+        <section
+          ref={contactRef}
+          id="contact"
+          className="scroll-mt-24"
+          aria-labelledby="contact-title"
+        >
           <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
             <h2 id="contact-title" className="text-2xl font-semibold">
               Contact the travel desk
@@ -177,6 +193,7 @@ function HelpPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="contact-name">Name</Label>
                 <Input
+                  ref={nameRef}
                   id="contact-name"
                   data-testid="contact-name"
                   autoComplete="name"
